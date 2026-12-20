@@ -55,6 +55,11 @@
 - Auf Listing-Seiten: alle sichtbaren Deals als Markdown-Liste exportieren
 - Nützlich für schnelle Übersichten oder externe Verarbeitung
 
+### Adblock & Privacy-Block (UC3 — digitale Selbstverteidigung)
+- `adblock/adblock.js` (`run_at: document_start`) blendet Werbe-/Tracking-Boxen auf allen unterstützten Seiten aus (DOM + CSS)
+- `adblock/rules.json` blockt Ad-/Tracker-Domains zusätzlich per `declarativeNetRequest` (Extension; im Userscript greift nur der DOM-Teil)
+- Gleiche Ablage wie im Schwesterprojekt `MydealzExporter`: `adblock/adblock.js`, `adblock/rules.json`, `adblock/README.md`
+
 ### Entwickler-Features
 - **Error-Log** im Settings-Modal (hinter Debug-Flag): alle `Logger.error()`-Aufrufe der aktuellen Session als durchsuchbare `<textarea>`
 - **Schema-Versionierung** — Settings werden sauber migriert wenn Keys sich ändern
@@ -100,7 +105,7 @@ Kein Node.js, kein Build-Schritt. Fertige ZIPs werden automatisch bei jedem Rele
 1. [Tampermonkey](https://www.tampermonkey.net/) installieren
 2. `dist/userscript.js` aus dem Release-ZIP in Tampermonkey importieren
 
-Das Userscript verwendet GM_setValue/GM_getValue statt chrome.storage — der Build ersetzt den Storage-Layer automatisch per Shim.
+Das Userscript verwendet GM_setValue/GM_getValue statt chrome.storage — der Build ersetzt den Storage-Layer automatisch per Shim. Der DOM-Adblock (`adblock/adblock.js`) ist im Userscript enthalten; die `declarativeNetRequest`-Netzwerkregeln (`adblock/rules.json`) funktionieren nur in der Browser-Extension.
 
 ---
 
@@ -168,6 +173,11 @@ mydealz-manager-ext/
 ├── popup/
 │   ├── popup.html             # Extension-Toolbar-Popup
 │   └── popup.js               # Popup-Logik (KEYS/DEFAULTS aus MdmSchema)
+│
+├── adblock/
+│   ├── adblock.js             # UC3: DOM-Hide + CSS (auch im Userscript)
+│   ├── rules.json             # UC3: DNR-Regeln (Tracker/Ads) nur Extension
+│   └── README.md              # UC3: API, Grenzen, Regeln erweitern
 │
 ├── icons/
 │   ├── icon16.png
@@ -280,7 +290,7 @@ Kein npm, keine node_modules, keine Abhängigkeiten. Produziert:
 | Datei | Inhalt |
 |-------|--------|
 | `dist/content.js` | Alles konkateniert, in IIFE gewrappt (~142 KB) |
-| `dist/userscript.js` | Wie content.js, aber mit GM_*-Shim statt chrome.storage |
+| `dist/userscript.js` | Wie content.js, aber mit GM_*-Shim statt chrome.storage; inkl. DOM-Adblock (`adblock/adblock.js`, ohne DNR) |
 | `dist/settings-schema.js` | Settings-Schema für popup.html (Shared-Bundle) |
 | `dist/content.css` | Placeholder (Styles leben in JS) |
 

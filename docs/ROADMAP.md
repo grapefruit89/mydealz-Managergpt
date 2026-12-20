@@ -107,7 +107,8 @@
 - **🟠 `omnibox`**: Keyword `md` → „md iphone 17" startet mydealz-Suche direkt (öffnet nur eine URL, keine Datenfreigabe).
 - **🔵 `cookies`-Permission (optional):** GQL direkt aus background (CSRF via Cookie statt Content-Script-Relay) — macht den Permalink-Übersetzer unabhängig vom offenen Tab; Permission-Abwägung: neuentstehende Warnung vs. Komfort.
 - **🔵 `browser.*`-Namespace (ab Chrome 148):** offizieller Cross-Browser-Standard (Firefox-freundlich). Wenn Web-Store-Release geplant, Migration `chrome.*` → `browser.*` evaluieren (Transition-Guide).
-- **⛔ bewusst NICHT:** `alarms` (Roadmap ⛔ kein Auto-Retrigger/Crawler), `declarativeNetRequest` (Optik-Cleanup bleibt DOM), `downloads` (Blob-Download reicht).
+- **⛔ bewusst NICHT:** `alarms` (Roadmap ⛔ kein Auto-Retrigger/Crawler), `downloads` (Blob-Download reicht).
+- **✅ UC3 nachgezogen:** `declarativeNetRequest` blockt Ad-/Tracker-Domains über `adblock/rules.json`; `adblock/adblock.js` liefert den DOM-Hide-Teil (auch im Userscript).
 
 - **✅ `action.openPopup()` (Chrome 127)** — Quelle: What's-New-Review 2026-09-11 (`https://developer.chrome.com/docs/extensions/whats-new`). Implementiert: „Permalinks auflösen" erscheint jetzt auf **allen** Seiten; auf mydealz inline, auf externen Seiten (GitHub/Foren — der eigentliche Use-Case) via `chrome.storage.session`-Handoff ins Popup (`mdm_popup_handoff`), das die Übersetzung automatisch ausführt.
 - **🔵 `contextMenus` `"tab"`-Kontext (Chrome 150)** — Idee: Rechtsklick auf mehrere markierte Tabs → „Deals dieser Tabs sammeln" (Multi-Tab-Collector-Batch). Aufwand M, Status offen.

@@ -19,6 +19,8 @@ konkatenieren (wie `build.js`), `module.exports`-Guards strippen, gemeinsam
 | `filter-engine.test.js` | Filter-Engine (pure) | Umlaute, Word-Boundaries, AND/NOT, Wildcard-Glob (`*pro`=endet auf / `pro*`=beginnt mit / `*pro*`=enthält), Phrasen, Whitelist-Override, Cent-Arithmetik (Float-Fehlfilter), Tier-Grenzen, Händlername-im-Titel |
 | `settings-store.test.js` | SettingsStore + MdmSchema-SSOT | Defaults, Migration v1, Persistenz via StorageApi, **Reset schont hiddenDeals + schemaVersion**, Schema-Konsistenz, popup.js leitet KEYS ab (kein Duplikat) |
 | `collector.test.js` | Collector-Pipeline End-to-End | IDs (DOM) → GQL-Alias-Batch → Normalisierung (merchant/Preise/discountPct/HTML-Strip/ISO-Zeit) → Markdown |
+| `collector-vue3.test.js` | Collector-Fallback ohne DOM-Artikel | Thread-ID aus `data-vue3` (`props.thread.threadId`) → GQL-Batch → Normalisierung |
+| `adblock.test.js` | UC3 Adblock & Privacy-Block | DNR-Permission/Regelsatz, 82 Regeln valide/eindeutig, Consent-Manager frei, `document_start`-Script |
 | `exporter.test.js` | AI-Exporter End-to-End | OP-Badge, Permalinks (`#comment-`/`#reply-`), Reaction-Score-Formel, **repliesPreview spart Requests (2 statt 3 GQL-Calls)**, kein Preview-Duplikat nach Batch |
 
 ## Mocks (gemockte Platform-Objekte, siehe je Suite `setup()`)

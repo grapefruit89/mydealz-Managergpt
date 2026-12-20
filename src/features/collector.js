@@ -109,14 +109,29 @@ const Collector = (() => {
   const MAX_EXTRA_PAGES      = 2;
   const EXTRA_PAGE_PAUSE_MS  = 700;
 
-  /** Thread-IDs aus sichtbaren DOM-Artikeln.
-   *  Verifiziert (2026-09-11 live): Listing-States (__INITIAL_STATE__ auf /deals,
-   *  /new, /search) enthalten KEINE Thread-Daten — IDs kommen ausschließlich
-   *  aus dem DOM + AJAX-Folgeseiten (data-vue3). */
+  /** Thread-IDs aus sichtbaren DOM-Artikeln + data-vue3-Fallback.
+   *  Hydriertes Listing-DOM liefert article[id^="thread_"]; vor/ohne Vue-
+   *  Hydration (Roh-HTML) tragen data-vue3-Payloads die IDs
+   *  (props.thread.threadId). Listing-States selbst bleiben leer. */
   function _getVisibleIds() {
-    return [...document.querySelectorAll('article[id^="thread_"]')]
-      .map(el => el.id.replace('thread_', ''))
-      .filter(id => /^\d+$/.test(id));
+    const ids = [];
+    const seen = new Set();
+    const add = id => {
+      const s = String(id || '');
+      if (!/^\d+$/.test(s) || seen.has(s)) return;
+      seen.add(s);
+      ids.push(s);
+    };
+    for (const el of document.querySelectorAll('article[id^="thread_"]')) {
+      add(el.id.replace('thread_', ''));
+    }
+    for (const el of document.querySelectorAll('[data-vue3]')) {
+      try {
+        const data = JSON.parse(el.getAttribute('data-vue3'));
+        add(data?.props?.thread?.threadId);
+      } catch { /* defektes Payload überspringen */ }
+    }
+    return ids;
   }
 
   /** Thread-IDs aus dem State: gibt es auf Listings nicht (live verifiziert
@@ -334,7 +349,7 @@ const Collector = (() => {
    */
   function _isListingPage() {
     if (window.__INITIAL_STATE__?.threadDetail) return false;   // Detailseite
-    return document.querySelectorAll('article[id^="thread_"]').length > 0;
+    return _getVisibleIds().length > 0;
   }
 
   /**

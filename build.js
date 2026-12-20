@@ -140,7 +140,9 @@ function buildUserscript() {
   // StorageApi (settings-store dependency) wraps it. Order: shim → storage.js → rest.
   const userscriptModules = MODULE_ORDER.slice();
   const parts = userscriptModules.map(readModule);
-  const wrapper = `(function() {\n'use strict';\n${USERSCRIPT_STORAGE_SHIM}\n${parts.join('\n')}\n})();\n`;
+  // UC3: DOM-Hide aus dem gemeinsamen Adblock-Modul (DNR-Netzwerkregeln nur Extension)
+  const adblockCode = fs.readFileSync(path.join(ROOT, 'adblock/adblock.js'), 'utf8');
+  const wrapper = `(function() {\n'use strict';\n${USERSCRIPT_STORAGE_SHIM}\n${parts.join('\n')}\n// === adblock/adblock.js ===\n${adblockCode}\n})();\n`;
 
   const out = USERSCRIPT_HEADER + '\n' + wrapper;
   fs.writeFileSync(path.join(DIST, 'userscript.js'), out, 'utf8');

@@ -33,6 +33,7 @@ jobs:
           cp -r popup        _release/popup
           cp -r icons        _release/icons
           cp -r dist         _release/dist
+          cp -r adblock      _release/adblock
           cd _release
           zip -r ../mydealz-manager-ext.zip .
           cd ..

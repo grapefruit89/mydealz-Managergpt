@@ -98,9 +98,10 @@ leere Parameter/Selektoren) — kein fertiges Länderprofil.
 
 1. **Fork anlegen** und `manifest.json` auf die Ziel-Domain begrenzen; `build.js`-`@match` anpassen.
 2. **Listing prüfen (eingeloggt):** Enthält die Seite `article[data-t="thread"]` bzw.
-   `article[id^="thread_"]`? Funktionieren Collector-Button, sichtbare Deal-Karten und
-   `+2 Seiten` (`?page=N&ajax=true&layout=horizontal`)? Wenn nicht: Parameter/Selektoren im
-   Profil bzw. Collector nachziehen.
+   `article[id^="thread_"]` oder `data-vue3`-Payloads mit
+   `ThreadMainListItemNormalizer.props.thread.threadId`? Funktionieren Collector-Button,
+   sichtbare Deal-Karten und `+2 Seiten` (`?page=N&ajax=true&layout=horizontal`)? Wenn nicht:
+   Parameter/Selektoren im Profil bzw. Collector nachziehen.
 3. **GraphQL prüfen:** Request an `/graphql` mit `thread(threadId: { eq: <id> })` und
    Kommentar-/Reply-Feldern — HTTP 200 mit echten Daten? Batch-Größe 30 und Pausen
    beibehalten und beobachten.
