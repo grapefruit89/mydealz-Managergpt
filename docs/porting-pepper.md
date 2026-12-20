@@ -112,7 +112,9 @@ leere Parameter/Selektoren) — kein fertiges Länderprofil.
    eintragen und `tests/platform-registry.test.js` um die Ziel-Domain erweitern.
 6. **Preise/Filter prüfen:** Stimmen Währungsanzeige, Preis-Tier-Grenzen und Filter auf der
    Ziel-Domain? Falls die Währung nicht EUR ist, Labels/Grenzen bewusst kennzeichnen.
-7. **Tests/Build:** `node tests/run-tests.js` und `node build.js` laufen lassen.
+7. **Tests/Build/Drift:** `node tests/run-tests.js`, `node build.js` und
+   `node tools/health-check.mjs --offline` laufen lassen; live optional
+   `node tools/health-check.mjs` mit offenem Tab im Debug-Browser.
 8. **Smoke-Test pro Domain:** mindestens eine Listing-Seite, eine Suche/Händler-/Gruppen-Seite
    und eine Detailseite plus Collector-/Kommentar-Export und ein Filter-Durchlauf.
 

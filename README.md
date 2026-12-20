@@ -184,6 +184,9 @@ mydealz-manager-ext/
 │   ├── icon48.png
 │   └── icon128.png
 │
+├── tools/
+│   └── health-check.mjs      # Offline-/Live-Drift-Gate (State/GraphQL/data-vue3)
+│
 ├── dist/                      # Build-Output (nicht committet)
 │   ├── content.js             # Gebündeltes Content Script (~142 KB)
 │   ├── userscript.js          # Tampermonkey-Build (mit GM-Shim)
@@ -293,12 +296,28 @@ Kein npm, keine node_modules, keine Abhängigkeiten. Produziert:
 | `dist/userscript.js` | Wie content.js, aber mit GM_*-Shim statt chrome.storage; inkl. DOM-Adblock (`adblock/adblock.js`, ohne DNR) |
 | `dist/settings-schema.js` | Settings-Schema für popup.html (Shared-Bundle) |
 | `dist/content.css` | Placeholder (Styles leben in JS) |
+| `tools/health-check.mjs` | Drift-Gate: statische Verträge, AJAX-`data-vue3`, optional read-only State/GraphQL im Debug-Browser |
 
 `build.js` macht zwei Dinge:
 1. Dateien in `MODULE_ORDER` lesen und konkatenieren
 2. `if (typeof module !== 'undefined') module.exports = ...` Zeilen herausfiltern (damit Node.js-Tests möglich sind, ohne dass der Browser `module` kennen muss)
 
 Warum kein ES-Module-Setup? → Siehe [`docs/adr-001-build-system.md`](docs/adr-001-build-system.md)
+
+### Health-Check & Drift-Gate
+
+```bash
+node tools/health-check.mjs --offline   # Manifest, Adblock-/Privacy-Regeln, Registry, Quell-Syntax
+node tools/health-check.mjs             # + öffentlicher AJAX-Drift + optionaler Debug-Browser
+```
+
+Der Live-Check nutzt öffentlich die AJAX-Folgeseite (`data-vue3`/`ThreadMainListItemNormalizer`) und optional einen bereits offenen mydealz-Tab im Chrome-Debug-Browser (CDP `http://127.0.0.1:9333`, per `MDE_CDP_URL` überschreibbar). Er öffnet/schließt keine Tabs, klickt nichts und exportiert nichts. Im Browser prüft er read-only:
+
+- Detail-/Listing-Erkennung (`__INITIAL_STATE__.threadDetail`, `#main[data-t-d]`, `data-vue3`-IDs)
+- den GraphQL-Vertrag direkt aus `src/core/graphql-client.js` (`THREAD_FIELDS`/`COMMENT_FIELDS`, `repliesPreview`)
+- den Abgleich `__INITIAL_STATE__.threadDetail` gegen GraphQL (Titel, Preis, UVP, Temperatur, Händler, Kommentarzahl, Ersteller)
+
+Ohne erreichbaren Debug-Browser werden nur die Browser-Prüfungen übersprungen. Optional ist eine Thread-ID als Argument möglich (`node tools/health-check.mjs 2867793`).
 
 ---
 

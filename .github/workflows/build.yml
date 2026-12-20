@@ -24,6 +24,11 @@ jobs:
       - name: Build extension
         run: node build.js
 
+      - name: Run tests and offline health check
+        run: |
+          node tests/run-tests.js
+          node tools/health-check.mjs --offline
+
       # Nur die Dateien die Chrome braucht, kein src/, docs/, build.js, etc.
       - name: Package installable ZIP
         run: |
