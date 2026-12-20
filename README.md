@@ -1,13 +1,14 @@
 # mydealz Manager — Browser Extension v2.0
 
 > **Deals filtern, Händler und User blocken, Preis- und Temperaturgrenzen setzen.**  
-> Läuft auf [mydealz.de](https://www.mydealz.de) und [preisjaeger.at](https://www.preisjaeger.at) als Manifest V3 Browser Extension (Chrome, Edge, Brave) und optional als Tampermonkey-Userscript.
+> Läuft auf [mydealz.de](https://www.mydealz.de), [preisjaeger.at](https://www.preisjaeger.at), [hotukdeals.com](https://www.hotukdeals.com), [dealabs.com](https://www.dealabs.com), [pepper.pl](https://www.pepper.pl), [nl.pepper.com](https://nl.pepper.com), [chollometro.com](https://www.chollometro.com) und [pepperdeals.se](https://www.pepperdeals.se) als Manifest V3 Browser Extension (Chrome, Edge, Brave) und optional als Tampermonkey-Userscript.
 
 ---
 
 ## Inhalt
 
 - [Features](#features)
+- [Kompatibilität](#kompatibilität)
 - [Installation](#installation)
 - [Benutzung](#benutzung)
 - [Filtersyntax](#filtersyntax)
@@ -61,6 +62,23 @@
 
 ---
 
+## Kompatibilität
+
+Die Erweiterung läuft auf den aktiven Pepper-/Atolls-Domains mit derselben Seiten-Engine und GraphQL-Schnittstelle (live verifiziert am 2026-09-11; Details und inaktive Seiten siehe `docs/werkzeuge.md`):
+
+| Land | Domain |
+|---|---|
+| Deutschland | [mydealz.de](https://www.mydealz.de) |
+| Österreich | [preisjaeger.at](https://www.preisjaeger.at) |
+| UK | [hotukdeals.com](https://www.hotukdeals.com) |
+| Frankreich | [dealabs.com](https://www.dealabs.com) |
+| Polen | [pepper.pl](https://www.pepper.pl) |
+| Niederlande | [nl.pepper.com](https://nl.pepper.com) |
+| Spanien | [chollometro.com](https://www.chollometro.com) |
+| Schweden | [pepperdeals.se](https://www.pepperdeals.se) |
+
+---
+
 ## Installation
 
 ### Als Browser Extension (empfohlen)
@@ -73,7 +91,7 @@ Kein Node.js, kein Build-Schritt. Fertige ZIPs werden automatisch bei jedem Rele
 4. Chrome/Edge/Brave öffnen: `chrome://extensions`
 5. **Entwicklermodus** aktivieren (Toggle oben rechts)
 6. **"Entpackte Erweiterung laden"** → den entpackten Ordner auswählen
-7. Auf mydealz.de gehen — fertig ✓
+7. Auf einer der unterstützten Seiten (z. B. mydealz.de) gehen — fertig ✓
 
 > **Für Entwickler:** Wer den Quellcode selbst bauen will: `node build.js` (kein npm install nötig).
 
