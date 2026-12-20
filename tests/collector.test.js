@@ -11,7 +11,7 @@ const state = { entities: { threads: { '2810000': {} } }, feeds: { main: { ids: 
 const { GraphQLClient, Collector } = loadBundle(moduleOrder(), {
   expose: ['GraphQLClient', 'Collector'],
   setup() {
-    global.window = { location: { href: 'https://www.mydealz.de/deals', pathname: '/deals', search: '?page=1' }, __INITIAL_STATE__: state };
+    global.window = { location: { href: 'https://www.mydealz.de/deals', hostname: 'www.mydealz.de', pathname: '/deals', search: '?page=1' }, __INITIAL_STATE__: state };
     global.location = global.window.location;
     global.document = {
       createElement: () => ({

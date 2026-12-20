@@ -22,6 +22,7 @@ const MODULE_ORDER = [
   // ── Core: Infrastruktur ─────────────────────────────────────────────────────
   'core/logger.js',             // Logging (muss zuerst laden)
   'core/message-types.js',      // Message-Registry (SSOT, audit via tests/message-audit)
+  'core/platform-registry.js',  // Plugin-Registry für Host-/Plattformprofile
   'core/storage.js',            // chrome.storage Wrapper
   'core/settings-schema.js',    // SSOT: Keys/Defaults/UI-Zugehörigkeit (VOR settings-store)
   'core/prompt-levels.js',      // SSOT: Prompt-Stufen des Exporters (VOR exporter)
@@ -33,6 +34,10 @@ const MODULE_ORDER = [
   'core/prompt-builder.js',     // SSOT: Prompt-Text-Erzeugung (pure)
   'core/graphql-client.js',     // GQL-Fetch mit Retry/429
   'core/settings-modal.js',     // Settings-Modal (CSS + öffnen/speichern)
+  // ── Plattform-Plugins ───────────────────────────────────────────────────────
+  // Aktiv gepflegt: mydealz. Weitere Pepper-/Atolls-Domains als eigene Datei
+  // src/platforms/<domain>.js nach Live-Check ergänzen (docs/porting-pepper.md).
+  'platforms/mydealz.js',             // mydealz.de (Referenzprofil)
   // ── Features ────────────────────────────────────────────────────────────────
   'features/deal-filter-engine.js',   // Filter-Logik (pure, kein DOM)
   'features/deal-filter-ui.js',       // CSS-Vars + ✕/⚙ Buttons + Ghost/Hidden

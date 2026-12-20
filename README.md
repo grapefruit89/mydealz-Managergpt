@@ -64,7 +64,7 @@
 
 ## Kompatibilität
 
-Die Erweiterung läuft auf den aktiven Pepper-/Atolls-Domains mit derselben Seiten-Engine und GraphQL-Schnittstelle (live verifiziert am 2026-09-11; Details und inaktive Seiten siehe `docs/werkzeuge.md`):
+Die Erweiterung läuft auf den aktiven Pepper-/Atolls-Domains mit derselben Seiten-Engine und GraphQL-Schnittstelle (live verifiziert am 2026-09-11; Details und inaktive Seiten siehe `docs/werkzeuge.md`). Aktiv gepflegt wird **mydealz.de**; wie ein Fork auf eine andere Pepper-/Atolls-Domain umgebaut wird, steht im [`docs/porting-pepper.md`](docs/porting-pepper.md):
 
 | Land | Domain |
 |---|---|

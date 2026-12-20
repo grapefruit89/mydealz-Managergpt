@@ -31,13 +31,27 @@ const Collector = (() => {
 
   // ── Seiten-Kontext erkennen ────────────────────────────────────────────────
 
+  function _platform() { return PlatformRegistry.current(); }
+
+  function _formatPrice(value) {
+    const platform = _platform();
+    const formatted = Number(value).toLocaleString(platform.locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+      useGrouping: false
+    });
+    return platform.currencySymbol ? `${formatted} ${platform.currencySymbol}` : formatted;
+  }
+
   function _getContext() {
+    const platform = _platform();
     const url = new URL(location.href);
     const params = url.searchParams;
     const path = url.pathname;
 
     // Händler-Seite: /search/deals?merchant-id=X
-    const merchantId = params.get('merchant-id');
+    const merchantParam = platform.params && platform.params.merchant;
+    const merchantId = merchantParam ? params.get(merchantParam) : null;
     if (merchantId) {
       // Händler-Name aus DOM lesen (h1 oder Seitentitel)
       const nameEl = document.querySelector('h1, .platform-page-header__title');
@@ -46,13 +60,15 @@ const Collector = (() => {
     }
 
     // Textsuche: /search?q=X oder /search/deals?q=X
-    const searchQ = params.get('q');
+    const searchParam = platform.params && platform.params.search;
+    const searchQ = searchParam ? params.get(searchParam) : null;
     if (searchQ) {
       return { type: 'search', query: searchQ, label: `Suche: "${searchQ}"` };
     }
 
     // Gruppen/Kategorie: /gruppe/gaming
-    const groupMatch = path.match(/\/gruppe\/([^/]+)/);
+    const routes = platform.routes || {};
+    const groupMatch = routes.group ? path.match(new RegExp(routes.group)) : null;
     if (groupMatch) {
       const slug = groupMatch[1];
       const nameEl = document.querySelector('h1, .platform-page-header__title');
@@ -61,12 +77,12 @@ const Collector = (() => {
     }
 
     // Gutscheine
-    if (path.includes('/gutscheine')) {
+    if (routes.vouchers && path.includes(routes.vouchers)) {
       return { type: 'vouchers', label: 'Gutscheine' };
     }
 
     // Allgemeiner Feed (/deals, /neu, /trending, /)
-    return { type: 'general', label: 'mydealz Deals' };
+    return { type: 'general', label: `${platform.label} Deals` };
   }
 
   // ── Datenquellen ───────────────────────────────────────────────────────────
@@ -253,13 +269,15 @@ const Collector = (() => {
    * Format ist für AI-Weiterverarbeitung optimiert.
    */
   function toMarkdown(deals, context, total) {
-    const date = new Date().toLocaleDateString('de-DE', {
+    const platform = _platform();
+    const locale = platform.locale || undefined;
+    const date = new Date().toLocaleDateString(locale, {
       day: '2-digit', month: '2-digit', year: 'numeric'
     });
     const lines = [];
 
     // Header
-    lines.push(`# ${context.label} — mydealz Deal-Export`);
+    lines.push(`# ${context.label} — ${platform.label} Deal-Export`);
     lines.push(`**Datum:** ${date}  **Quelle:** ${location.href}  **Deals:** ${deals.length} von ${total}`);
     lines.push('');
 
@@ -268,10 +286,10 @@ const Collector = (() => {
     lines.push('|-------|------:|------:|---------|------|-------|------|');
 
     for (const d of deals) {
-      const priceStr = d.price != null ? `${d.price.toFixed(2).replace('.', ',')} €` : '—';
+      const priceStr = d.price != null ? _formatPrice(d.price) : '—';
       const tempStr  = d.temperature != null ? `${d.temperature}°` : '—';
       const dateStr  = d.publishedAt
-        ? new Date(d.publishedAt * 1000 || d.publishedAt).toLocaleDateString('de-DE')
+        ? new Date(d.publishedAt * 1000 || d.publishedAt).toLocaleDateString(locale)
         : '—';
       const expired  = d.isExpired ? ' ~~(abg.)~~' : '';
       const title    = d.title.replace(/\|/g, '\\|').substring(0, 80);
@@ -291,7 +309,7 @@ const Collector = (() => {
       lines.push('## Deal-Beschreibungen');
       lines.push('');
       for (const d of withDesc) {
-        const priceStr = d.price != null ? ` · ${d.price.toFixed(2).replace('.', ',')} €` : '';
+        const priceStr = d.price != null ? ` · ${_formatPrice(d.price)}` : '';
         lines.push(`### ${d.title}${priceStr}`);
         lines.push(`*${d.merchantName} · @${d.username} · ${d.temperature != null ? d.temperature + '°' : ''}*`);
         lines.push('');
@@ -380,7 +398,7 @@ const Collector = (() => {
       const a = document.createElement('a');
       a.href = url;
       const safeLabel = context.label.replace(/[^a-zA-Z0-9äöüÄÖÜß\s-]/g, '').trim().replace(/\s+/g, '_');
-      a.download = `mydealz_${safeLabel}_${new Date().toISOString().slice(0, 10)}.md`;
+      a.download = `${_platform().fileSlug}_${safeLabel}_${new Date().toISOString().slice(0, 10)}.md`;
       a.click();
       URL.revokeObjectURL(url);
 
@@ -402,20 +420,9 @@ const Collector = (() => {
    * Gibt { anchor, mode } zurück: anchor = Elternelement für Injection, mode = wie injizieren.
    */
   function _findCountAnchor() {
-    // Verschiedene mydealz-Seitentypen haben unterschiedliche Count-Container.
+    // Seitentyp-/Host-spezifische Count-Container kommen aus dem Plattform-Plugin.
     // Wir suchen nach dem Element das die Anzahl enthält und bauen daneben.
-    const candidates = [
-      // Suche/Händler-Seiten: z.B. "177 Deals" steht in einem .stream-item--header
-      '[data-t="thread-list-header"]',
-      '.stream-item--header',
-      '.threadListPage-threadListHeader',
-      // Listing-Seiten: Überschrift mit Anzahl
-      '.listing-heading',
-      '.stream-header',
-      // Allgemeinere Selektoren
-      '[class*="threadList"][class*="header"]',
-      '[class*="listingHeader"]',
-    ];
+    const candidates = _platform().countHeaderSelectors || [];
 
     for (const sel of candidates) {
       const el = document.querySelector(sel);
