@@ -176,5 +176,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return false;
   }
 
+  // SidePanel-Klick auf Rate-Limit-Countdown → Content-Tab: Countdown überspringen
+  if (msg.type === 'MDM_EXPORT_SKIP_WAIT') {
+    chrome.storage.session.get('mdm_export_tab', (s) => {
+      const tabId = s.mdm_export_tab?.tabId;
+      if (tabId) chrome.tabs.sendMessage(tabId, { type: 'MDM_EXPORT_SKIP_WAIT' }).catch(() => {});
+    });
+    sendResponse({ ok: true });
+    return false;
+  }
+
   return false;
 });

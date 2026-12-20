@@ -25,6 +25,13 @@ let _payload   = null;   // { meta, promptTexts, generatedAt, hasRefresh }
 let _level     = 'MEDIUM';
 let _base      = '';
 
+// Rate-Limit-Countdown im Status-Text: Klick = Retry sofort
+out.addEventListener('click', () => {
+  if (!_payload && /Rate-Limit/.test(out.value)) {
+    chrome.runtime.sendMessage({ type: 'MDM_EXPORT_SKIP_WAIT' }).catch(() => {});
+  }
+});
+
 const AI_LINKS = [
   { name: 'ChatGPT',    url: 'https://chatgpt.com/' },
   { name: 'Claude',     url: 'https://claude.ai/' },
@@ -127,13 +134,18 @@ btnRefresh.addEventListener('click', () => {
 
 chrome.storage.session.get(['mdm_export_payload', 'mdm_export_status'], (s) => {
   if (s.mdm_export_payload) { _payload = s.mdm_export_payload; render(); }
-  if (s.mdm_export_status?.text) { out.value = s.mdm_export_status.text; out.placeholder = ''; }
+  if (s.mdm_export_status?.text) {
+    out.value = s.mdm_export_status.text;
+    out.placeholder = '';
+    out.title = /Rate-Limit/.test(out.value) ? 'Klick = Retry sofort' : '';
+  }
 });
 
 chrome.storage.session.onChanged.addListener((changes) => {
   if (changes.mdm_export_status) {
     const text = changes.mdm_export_status.newValue?.text ?? '';
     if (text && !_payload) out.value = text; // Fortschritt anzeigen bis Daten da sind
+    out.title = /Rate-Limit/.test(text) ? 'Klick = Retry sofort' : '';
   }
   if (changes.mdm_export_payload) {
     _payload = changes.mdm_export_payload.newValue ?? null;

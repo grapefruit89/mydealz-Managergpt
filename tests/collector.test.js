@@ -65,7 +65,12 @@ const { GraphQLClient, Collector } = loadBundle(moduleOrder(), {
   assert(typeof GraphQLClient.fetchRepliesBatch === 'function', 'Client: fetchRepliesBatch vorhanden');
   assert(GraphQLClient.getCsrfToken() === null || typeof GraphQLClient.getCsrfToken() === 'string', 'CSRF-Token-Leser wirft nicht');
 
-  const { deals, total } = await Collector.collect({ limit: 100, onProgress: () => {} });
+  let seenOpts = null;
+  const origBatch = GraphQLClient.fetchThreadBatch;
+  GraphQLClient.fetchThreadBatch = async (ids, opts) => { seenOpts = opts; return origBatch(ids, opts); };
+  const { deals, total } = await Collector.collect({ limit: 100, onProgress: () => {}, onWait: () => {} });
+  GraphQLClient.fetchThreadBatch = origBatch;
+  assert(seenOpts?.persistent === true && typeof seenOpts.onWait === 'function', 'Collector: persistenter Retry + onWait durchgereicht');
   assert(deals.length === 1, 'Pipeline: 1 Deal aus GQL-Batch');
   const d = deals[0];
   assert(d.merchantName === 'MediaMarkt', 'merchantName (Canon) korrekt normalisiert');

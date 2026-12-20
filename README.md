@@ -1,12 +1,28 @@
 # mydealz Manager — Browser Extension v2.0
 
-> **Deals filtern, Händler und User blocken, Preis- und Temperaturgrenzen setzen.**  
+> **Deals filtern, Händler und User blocken, Preis- und Temperaturgrenzen setzen — plus Adblock/Tracking-Block (UC3).**  
 > Läuft auf [mydealz.de](https://www.mydealz.de), [preisjaeger.at](https://www.preisjaeger.at), [hotukdeals.com](https://www.hotukdeals.com), [dealabs.com](https://www.dealabs.com), [pepper.pl](https://www.pepper.pl), [nl.pepper.com](https://nl.pepper.com), [chollometro.com](https://www.chollometro.com) und [pepperdeals.se](https://www.pepperdeals.se) als Manifest V3 Browser Extension (Chrome, Edge, Brave) und optional als Tampermonkey-Userscript.
+
+Der Manager ist das **Filter- und Management-Werkzeug** für Pepper-/Atolls-Deals. Die LLM-gerechte Aufbereitung von Deals, Suchen und Threads (Columnar-JSON, Token-Guide, Deal-Scan, 2×2-Cockpit) ist die Kernaufgabe des Schwesterprojekts [`MydealzExporter`](https://github.com/grapefruit89/MydealzExporter).
+
+---
+
+## Produkt-Scope & Abgrenzung
+
+| Bereich | `mydealz-Managergpt` (dieses Repo) | [`MydealzExporter`](https://github.com/grapefruit89/MydealzExporter) |
+|---|---|---|
+| **Kernauftrag** | Filtern, Blocken, Preis-/Temperaturgrenzen, Einstellungen, Sortier-Gedächtnis, Permalink-Werkzeuge | LLM-gerechte Aufbereitung von Deals, Suchen und Threads |
+| **Export** | Nur dünne optionale LLM-Kontext-Plugins: KI-Export (Detailseite → Prompt-Markdown) und Collector (Listing-Markdown) — kein Cockpit, keine Exportmatrix, keine Token-Guide-/Columnar-Parität | Columnar-JSON + Markdown, Deal-Scan, KI-Analyse/Q&A, 2×2-Export im `<dialog>`-Cockpit |
+| **Gemeinsam** | Adblock/Tracking-Block (`adblock/`), Plattform-Plugin-Registry (`platforms/`), robuste GraphQL-Fetch-/Retry-Politik, Health-Check, Zero-Dependency-Tests | dito |
+| **Trennung** | Keine Code-Abhängigkeit zwischen den Repos; Konzepttransfer statt Kopie, eigene Architektur (Concatenation-Build) | Eigenständiges Zero-Build-Projekt |
+
+Neue Exportformate oder Cockpit-Features gehören in den `MydealzExporter`; der Manager pflegt seine exportierenden Plugins nur noch als KI-Kontext bei.
 
 ---
 
 ## Inhalt
 
+- [Produkt-Scope & Abgrenzung](#produkt-scope--abgrenzung)
 - [Features](#features)
 - [Kompatibilität](#kompatibilität)
 - [Installation](#installation)
@@ -47,13 +63,22 @@
 - **Dark Mode** vollständig unterstützt via CSS Custom Properties
 - **Debug-Modus** — zeigt den Ausblendungsgrund direkt auf dem Deal-Badge
 
-### KI-Export (Exporter)
-- Auf Deal-Detailseiten: Kommentare per GraphQL API laden
-- Formatierter Markdown-Export für KI-Prompts (z.B. ChatGPT-Analyse)
+### Dünne optionale KI-Kontext-Plugins
+- **KI-Export (Detailseiten):** Kommentare per GraphQL laden (inkl. `repliesPreview`), IndexedDB-Cache (1 h), Prompt-Stufen und SidePanel-Anzeige — als Markdown für ChatGPT/Claude/Gemini kopierbar oder herunterladbar
+- **Deal Collector (Listing-Seiten):** sichtbare Deals + max. 2 AJAX-Folgeseiten als kompaktes Markdown exportieren
+- Bewusst klein gehalten — **kein** Ersatz für das Cockpit des `MydealzExporter` (siehe Scope-Tabelle)
 
-### Deal Collector
-- Auf Listing-Seiten: alle sichtbaren Deals als Markdown-Liste exportieren
-- Nützlich für schnelle Übersichten oder externe Verarbeitung
+### Robustheit & Rate-Limit
+- **Eine Fetch-Route:** Alle GraphQL-Aufrufe laufen über `src/core/graphql-client.js` (`_fetchWithRetry`)
+- **Retry nur bei transienten Fehlern** (408/429/5xx, Netzwerk); 403/404 werfen sofort
+- **`Retry-After` schlägt Eigen-Backoff**; **HTTP 200 + HTML** statt JSON wird als Drosselung erkannt und erneut versucht
+- **Persistenter Modus** (Exporter/Collector): Hard-Cap 5 Versuche, 10 s × 1,25^k; sichtbarer Sekunden-Countdown in SidePanel/Overlay, Klick = Retry sofort (`GraphQLClient.skipWait()`)
+
+### Weitere Manager-Funktionen
+- **Sortier-Gedächtnis** (opt-in): letzte Sortierung pro Pfad; Suche bekommt `sortBy` beim Submit (`src/features/sort-memory.js`)
+- **Permalink-Übersetzer:** alte `/comments/permalink/<id>`-Links per GraphQL auf aktuelle Deal-URL mit `#comment-`/`#reply-`-Anker auflösen (`src/features/permalink-tools.js`)
+- **Plattform-Plugin-Registry:** Host-/Plattformprofil (Routen, Locale/Währung, Selektoren, URL-Muster) in `src/platforms/mydealz.js`; der Core bleibt domainfrei (`docs/porting-pepper.md`)
+- **Message-Registry:** alle `chrome.runtime`-Nachrichtentypen in `src/core/message-types.js`, geprüft von `tests/message-audit.test.js`
 
 ### Adblock & Privacy-Block (UC3 — digitale Selbstverteidigung)
 - `adblock/adblock.js` (`run_at: document_start`) blendet Werbe-/Tracking-Boxen auf allen unterstützten Seiten aus (DOM + CSS)
@@ -69,7 +94,7 @@
 
 ## Kompatibilität
 
-Die Erweiterung läuft auf den aktiven Pepper-/Atolls-Domains mit derselben Seiten-Engine und GraphQL-Schnittstelle (live verifiziert am 2026-09-11; Details und inaktive Seiten siehe `docs/werkzeuge.md`). Aktiv gepflegt wird **mydealz.de**; wie ein Fork auf eine andere Pepper-/Atolls-Domain umgebaut wird, steht im [`docs/porting-pepper.md`](docs/porting-pepper.md):
+Die Erweiterung läuft auf den aktiven Pepper-/Atolls-Domains mit derselben Seiten-Engine und GraphQL-Schnittstelle (live verifiziert am 2026-09-11; Details und inaktive Seiten siehe `docs/werkzeuge.md`). Aktiv gepflegt wird **mydealz.de**; Plattformwissen liegt im Plugin `src/platforms/mydealz.js`, der Core bleibt domainfrei. Wie ein Fork eine weitere Pepper-/Atolls-Domain als Plugin ergänzt, steht im [`docs/porting-pepper.md`](docs/porting-pepper.md):
 
 | Land | Domain |
 |---|---|
@@ -165,68 +190,70 @@ Jeder Eintrag im Feld "Wörter ausblenden" ist ein eigenständiger Ausdruck. Meh
 ```
 mydealz-manager-ext/
 │
-├── manifest.json              # MV3 Extension-Manifest
-├── background.js              # Service Worker (Tab-Sync per chrome.tabs.query)
+├── manifest.json              # MV3 Extension-Manifest (inkl. DNR-Regelsatz + Adblock-Script)
+├── background.js              # Service Worker: Message-Relay, Tab-Sync, Permalink-Weiterleitung
 ├── build.js                   # Concatenation-Bundler (kein npm nötig)
-├── .gitignore
 │
 ├── popup/
-│   ├── popup.html             # Extension-Toolbar-Popup
+│   ├── popup.html             # Extension-Toolbar-Popup (Settings, KI-Key, Permalink-Übersetzer)
 │   └── popup.js               # Popup-Logik (KEYS/DEFAULTS aus MdmSchema)
+│
+├── sidepanel/
+│   ├── sidepanel.html         # KI-Export-Ergebnis als Sidebar
+│   └── sidepanel.js           # Status/Countdown, Prompt-Stufen, Kopieren/Download
 │
 ├── adblock/
 │   ├── adblock.js             # UC3: DOM-Hide + CSS (auch im Userscript)
 │   ├── rules.json             # UC3: DNR-Regeln (Tracker/Ads) nur Extension
 │   └── README.md              # UC3: API, Grenzen, Regeln erweitern
 │
-├── icons/
-│   ├── icon16.png
-│   ├── icon48.png
-│   └── icon128.png
-│
 ├── tools/
-│   └── health-check.mjs      # Offline-/Live-Drift-Gate (State/GraphQL/data-vue3)
+│   └── health-check.mjs       # Offline-/Live-Drift-Gate (State/GraphQL/data-vue3)
 │
 ├── dist/                      # Build-Output (nicht committet)
-│   ├── content.js             # Gebündeltes Content Script (~142 KB)
-│   ├── userscript.js          # Tampermonkey-Build (mit GM-Shim)
+│   ├── content.js             # Gebündeltes Content Script
+│   ├── userscript.js          # Tampermonkey-Build (mit GM-Shim, inkl. DOM-Adblock)
 │   ├── settings-schema.js     # Settings-Schema für popup.html (Shared-Bundle)
 │   └── content.css            # Minimales CSS (Styles leben in JS)
-
+│
 ├── src/
-│   │
 │   ├── content.js             # Entry Point: Bootstrap, Observer, processDeals()
 │   ├── _template.js           # Vorlage für neue Module (IIFE + module.exports Guard)
 │   │
 │   ├── core/                  # Infrastruktur — keine Feature-Logik
 │   │   ├── logger.js          # Logger mit _history, getHistory(), clearHistory()
+│   │   ├── message-types.js   # SSOT: chrome.runtime-Nachrichtentypen
+│   │   ├── platform-registry.js # Plugin-Registry für Host-/Plattformprofile
 │   │   ├── storage.js         # chrome.storage.local Wrapper (StorageApi)
 │   │   ├── settings-schema.js # SSOT: Keys/Defaults/UI-Zugehörigkeit/Reset-Regeln
 │   │   ├── settings-store.js  # Settings-Cache, Getter/Setter, Schema-Migration
 │   │   ├── deal-parser.js     # DOM/State → DealData (synchron, netzfrei)
-│   │   ├── graphql-client.js  # Verifizierte GQL-Shapes + Retry + 200+HTML-Erkennung
+│   │   ├── deal-normalizer.js # SSOT: GQL-Thread-Normalisierung
+│   │   ├── comment-normalizer.js # SSOT: CommentData-Contract
+│   │   ├── export-payload.js  # SSOT: ExportPayload-Contract (mdm-export@1)
+│   │   ├── prompt-levels.js   # SSOT: Prompt-Stufen des Exporters
+│   │   ├── prompt-builder.js  # SSOT: Prompt-Text-Erzeugung (pure)
+│   │   ├── graphql-client.js  # Verifizierte GQL-Shapes, Retry/Backoff, 200+HTML, Countdown/Skip
 │   │   └── settings-modal.js  # Settings-Modal: CSS, HTML, Speichern, Error-Log
+│   │
+│   ├── platforms/
+│   │   └── mydealz.js         # Aktiv gepflegtes Plattformprofil
 │   │
 │   └── features/              # Optionale Feature-Module (laufen durch safeInit)
 │       ├── deal-filter-engine.js  # Pure Filterbewertung: evaluate(deal, settings)
 │       ├── deal-filter-ui.js      # CSS-Vars, ✕/⚙-Buttons, ghost/hidden States
-│       ├── exporter.js            # Kommentar-Export als KI-Markdown (Detailseiten)
-│       └── collector.js           # Deal-Liste als Markdown exportieren (Listings)
-
-└── docs/
-    ├── BLUEPRINT.md           # Spec: Zielarchitektur + Datenmodell
-    ├── LEARNINGS.md           # Learnings + Sprint-Status (immer aktuell halten!)
-    ├── ARCHITECTURE_BRIEF.md  # Brief für externe Architektur-Reviews
-    ├── werkzeuge.md           # Pepper-Netzwerk-Status + Werkzeug-Links (Quelle: Original-Repo)
-    ├── ROADMAP.md             # Features + Ideen-Liste mit Quellen (SSOT)
-    ├── SANDBOX.md             # Konvention für Experimente
-    ├── error-handling-plan.md # Plan: safeInit/Error-Boundary
-    └── adr-001-build-system.md  # ADR: Warum build.js statt ES-Module
-
-tests/                          # Zero-Dep-Testsuite: node tests/run-tests.js
-├── run-tests.js
-├── harness.js
-└── *.test.js
+│       ├── exporter.js            # Dünner KI-Kontext-Export (Detailseiten)
+│       ├── collector.js           # Dünner Listing-Markdown-Export
+│       ├── sort-memory.js         # Sortierpräferenz merken (opt-in)
+│       └── permalink-tools.js     # Alte Kommentar-URLs auflösen
+│
+├── docs/                      # BLUEPRINT, LEARNINGS, ROADMAP, porting-pepper, ADR, …
+│
+└── tests/                     # Zero-Dep-VM-Harness: node tests/run-tests.js
+    ├── run-tests.js
+    ├── harness.js
+    ├── README.md
+    └── *.test.js              # 12 Suiten inkl. rate-limit + message-audit
 ```
 
 ---
@@ -236,18 +263,28 @@ tests/                          # Zero-Dep-Testsuite: node tests/run-tests.js
 ### Ladereihenfolge (build.js MODULE_ORDER)
 
 ```
-core/logger.js          → immer zuerst (alle Module nutzen Logger)
-core/storage.js         → chrome.storage Wrapper
-core/settings-schema.js → SSOT für Keys/Defaults (VOR settings-store)
-core/settings-store.js  → Settings laden, cachen, migrieren
-core/deal-parser.js     → DOM lesen
-core/graphql-client.js  → API-Zugriff
-core/settings-modal.js  → UI-Schicht für Settings
-features/deal-filter-engine.js  → pure Filterlogik
-features/deal-filter-ui.js      → Deal-Karten UI
-features/exporter.js                   → Detailseiten-Feature
-features/collector.js                  → Listing-Feature
-content.js                             → Entry Point (zuletzt)
+core/logger.js            → immer zuerst (alle Module nutzen Logger)
+core/message-types.js     → SSOT für chrome.runtime-Nachrichtentypen
+core/platform-registry.js → Plugin-Registry für Host-/Plattformprofile
+core/storage.js           → chrome.storage Wrapper
+core/settings-schema.js   → SSOT für Keys/Defaults (VOR settings-store)
+core/prompt-levels.js     → Prompt-Stufen (VOR exporter)
+core/settings-store.js    → Settings laden, cachen, migrieren
+core/deal-parser.js       → DOM lesen
+core/deal-normalizer.js   → GQL-Thread-Normalisierung (VOR graphql-client)
+core/comment-normalizer.js → CommentData-Contract (VOR prompt-builder)
+core/export-payload.js    → ExportPayload-Contract
+core/prompt-builder.js    → Prompt-Text-Erzeugung (pure)
+core/graphql-client.js    → API-Zugriff + Retry/Backoff/Countdown
+core/settings-modal.js    → UI-Schicht für Settings
+platforms/mydealz.js      → Plattformprofil mydealz.de
+features/deal-filter-engine.js → pure Filterlogik
+features/deal-filter-ui.js     → Deal-Karten UI
+features/exporter.js           → optionaler KI-Kontext-Export
+features/collector.js          → optionaler Listing-Export
+features/sort-memory.js        → Sortier-Gedächtnis
+features/permalink-tools.js    → Permalink-Übersetzer
+content.js                     → Entry Point (zuletzt)
 ```
 
 ### Module-Kommunikation
@@ -376,7 +413,9 @@ Fehler-Log erscheint unten im Settings-Modal (nur bei aktivem Debug und wenn Feh
 
 | Entscheidung | Gewählt | Warum |
 |---|---|---|
-| Build-System | Eigenes `build.js` (Concatenation) | MV3 Content Scripts unterstützen kein `type=module`; externer Bundler überdimensioniert für 15 Dateien. Details: [ADR 001](docs/adr-001-build-system.md) |
+| Build-System | Eigenes `build.js` (Concatenation) | MV3 Content Scripts unterstützen kein `type=module`; externer Bundler überdimensioniert für die Modulzahl. Details: [ADR 001](docs/adr-001-build-system.md) |
+| Fetch/Retry | Eine zentrale Route in `core/graphql-client.js` | Kein zweiter Retry-Mechanismus; persistenter Export-Modus mit Countdown/Skip und `Retry-After`-Vorrang |
+| Plattformwissen | Plugin-Registry + `src/platforms/mydealz.js` | Core bleibt domainfrei; weitere Pepper-/Atolls-Domains als Plugin ergänzbar |
 | CSS | CSS Custom Properties (`--mdm-*`) in `@layer mdm` | Cascade-Isolation gegen mydealz-eigene Styles; kein Shadow DOM nötig |
 | Storage | `chrome.storage.local` | Überlebt Seiten-Reloads, synchronisiert zwischen Tabs via Background Worker |
 | DOM-Selektion | `data-t`-Attribute bevorzugt | Stabile Analytics-Attribute, überleben CSS-Framework-Updates |

@@ -23,6 +23,11 @@ konkatenieren (wie `build.js`), `module.exports`-Guards strippen, gemeinsam
 | `adblock.test.js` | UC3 Adblock & Privacy-Block | DNR-Permission/Regelsatz, 82 Regeln valide/eindeutig, Consent-Manager frei, `document_start`-Script |
 | `health-check.test.js` | Drift-/Vertrags-Gate | `data-vue3`-Parser, GraphQL-Feldvertrag aus SSOT, State-vs-GraphQL-Abgleich, `--offline` exit 0 |
 | `exporter.test.js` | AI-Exporter End-to-End | OP-Badge, Permalinks (`#comment-`/`#reply-`), Reaction-Score-Formel, **repliesPreview spart Requests (2 statt 3 GQL-Calls)**, kein Preview-Duplikat nach Batch |
+| `comment-normalizer.test.js` | CommentData-Contract | Normalisierung, Permalinks, Reaction-Score, HTML→Text |
+| `rate-limit.test.js` | Retry-/Rate-Limit-Robustheit | 429 + 200+HTML werden wiederholt, persistenter Countdown meldet Sekunden, Skip bricht 5-s-Wait sofort ab (ohne real zu warten), 403 sofortiger Fehler |
+| `message-audit.test.js` | Message-Registry-SSOT | Jeder `chrome.runtime`-Typ ist in `MessageTypes.TYPES` registriert und hat Sender + Handler |
+| `platform-registry.test.js` | Plattform-Plugin-Registry | mydealz-Profil, Host-Normalisierung, Domain-Fallback |
+| `popup-handoff.test.js` | Popup → Background → Tab | Nachrichten-Relay und Tab-Zuordnung |
 
 ## Mocks (gemockte Platform-Objekte, siehe je Suite `setup()`)
 
@@ -41,5 +46,5 @@ konkatenieren (wie `build.js`), `module.exports`-Guards strippen, gemeinsam
 ## Was die Tests NICHT abdecken (echter Browser nötig)
 
 - UI-Injektion (Buttons, Modal, Ghost-Rendering) — manuell: `dist/` in `chrome://extensions` laden
-- Rate-Limits/Throttling gegen die echte API (bewusst nur Live-geprüft, nicht automatisiert)
+- Rate-Limits/Throttling gegen die echte API (Retry-Logik ist mit gemocktem `fetch` in `rate-limit.test.js` abgedeckt; echte 429er bewusst nur live)
 - Fremdsprachige TLD-Detailseiten (Pattern verifiziert, Buttons nicht geklickt)

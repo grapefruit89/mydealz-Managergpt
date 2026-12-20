@@ -30,8 +30,61 @@ const GraphQLClient = (() => {
   const BATCH_CHUNK_SIZE    = 30;     // Aliase pro Request (Threads UND Replies)
   const PAUSE_BETWEEN_BATCHES_MS = 400; // Höflichkeitspause zwischen Chunks (300–700-Band)
 
+  // Persistent-Export: adaptive 10 s × 1,25^k, Hard-Cap 5 Versuche;
+  // Retry-After schlägt Eigen-Backoff. Countdown + Skip über WAIT_STATE.
+  const PERSISTENT_ATTEMPTS = 5;
+  const TIMING = {
+    retryBaseDelayMs:    RETRY_BASE_DELAY_MS,
+    persistentDelayMs:   10_000,
+    persistentFactor:    1.25,
+    tickMs:              1000,
+  };
+  const WAIT_STATE = { active: false, skip: false };
+
   function _pause(ms) {
     return new Promise(r => setTimeout(r, ms));
+  }
+
+  function isWaiting() {
+    return WAIT_STATE.active;
+  }
+
+  /** Fordert den sofortigen Retry an, solange ein Countdown läuft. */
+  function skipWait() {
+    if (!WAIT_STATE.active) return false;
+    WAIT_STATE.skip = true;
+    return true;
+  }
+
+  async function _waitWithCountdown(delayMs, { attempt, maxAttempts, onWait, persistent }) {
+    if (typeof onWait !== 'function') {
+      await _pause(delayMs);
+      return;
+    }
+    WAIT_STATE.active = true;
+    WAIT_STATE.skip = false;
+    let remainingMs = Math.max(0, delayMs);
+    try {
+      while (remainingMs > 0 && !WAIT_STATE.skip) {
+        onWait({
+          attempt,
+          maxAttempts,
+          remainingSec: Math.max(1, Math.ceil(remainingMs / 1000)),
+          totalSec: Math.max(1, Math.ceil(delayMs / 1000)),
+          persistent: !!persistent,
+          canSkip: true,
+        });
+        const step = Math.min(TIMING.tickMs, remainingMs);
+        await _pause(step);
+        remainingMs -= step;
+      }
+      if (WAIT_STATE.skip) {
+        onWait({ attempt, maxAttempts, remainingSec: 0, persistent: !!persistent, skipped: true, canSkip: false });
+      }
+    } finally {
+      WAIT_STATE.active = false;
+      WAIT_STATE.skip = false;
+    }
   }
 
   // ── CSRF token (Meta-Tag → xsrf_t-Cookie mit Unquoting) ─────────────────────
@@ -59,7 +112,11 @@ const GraphQLClient = (() => {
    *   - 403/404 sofort werfen (Session weg / nicht gefunden — Retrying hilft nie)
    *   - Retry-After-Header schlägt eigenes Backoff
    */
-  async function _fetchWithRetry(bodyObj) {
+  async function _fetchWithRetry(bodyObj, opts = {}) {
+    const persistent = !!opts.persistent;
+    const onWait = typeof opts.onWait === 'function' ? opts.onWait : null;
+    const maxAttempts = persistent ? PERSISTENT_ATTEMPTS : 1 + RETRY_MAX_ATTEMPTS;
+
     const options = {
       method: 'POST',
       credentials: 'same-origin',
@@ -74,16 +131,26 @@ const GraphQLClient = (() => {
     let lastRes = null;
     let lastErr = null;
 
-    for (let attempt = 0; attempt <= RETRY_MAX_ATTEMPTS; attempt++) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
       if (attempt > 0) {
-        let delay = RETRY_BASE_DELAY_MS * Math.pow(2, attempt - 1);
-        // Server-Hinweis schlägt Eigen-Backoff
         const retryAfter = parseInt(lastRes?.headers?.get('Retry-After') || '', 10);
-        if (retryAfter > 0) delay = Math.max(delay, retryAfter * 1000);
-        if (typeof Logger !== 'undefined') {
-          Logger.warn('GraphQLClient', `Retry ${attempt}/${RETRY_MAX_ATTEMPTS} in ${Math.round(delay / 1000)}s`);
+        let delay;
+        if (persistent) {
+          delay = Math.round(TIMING.persistentDelayMs * Math.pow(TIMING.persistentFactor, attempt - 1));
+        } else {
+          delay = TIMING.retryBaseDelayMs * Math.pow(2, attempt - 1);
         }
-        await _pause(delay);
+        if (retryAfter > 0) delay = Math.max(delay, retryAfter * 1000);
+        const seconds = Math.max(1, Math.round(delay / 1000));
+        if (typeof Logger !== 'undefined') {
+          Logger.warn('GraphQLClient', `Retry ${attempt}/${maxAttempts - 1} in ${seconds}s${persistent ? ' (persistent)' : ''}`);
+        }
+        await _waitWithCountdown(delay, {
+          attempt,
+          maxAttempts: maxAttempts - 1,
+          onWait,
+          persistent,
+        });
       }
 
       let res;
@@ -95,28 +162,29 @@ const GraphQLClient = (() => {
       }
       lastRes = res;
 
-      if (res.ok) break;
-      if (RETRY_STATUS.has(res.status) && attempt < RETRY_MAX_ATTEMPTS) continue;
-      throw new Error(`[MDM GQL] HTTP ${res.status} ${res.statusText}`);
+      if (!res.ok) {
+        if (RETRY_STATUS.has(res.status) && attempt < maxAttempts - 1) continue;
+        throw new Error(`[MDM GQL] HTTP ${res.status} ${res.statusText}`);
+      }
+
+      // 200 + HTML statt JSON = Throttle/Block → innerhalb der Retry-Schleife behandeln
+      const contentType = res.headers.get('content-type') ?? '';
+      const text = await res.text();
+      if (!contentType.includes('json') && !text.trimStart().startsWith('{')) {
+        lastErr = new Error('[MDM GQL] Rate-Limit vermutet: Server lieferte HTML statt JSON (HTTP 200)');
+        if (attempt < maxAttempts - 1) continue;
+        throw lastErr;
+      }
+      try {
+        return JSON.parse(text);
+      } catch {
+        lastErr = new Error('[MDM GQL] Antwort war kein gültiges JSON (Drosselung oder Deploy?)');
+        if (attempt < maxAttempts - 1) continue;
+        throw lastErr;
+      }
     }
 
-    if (!lastRes || !lastRes.ok) {
-      throw lastErr || new Error('[MDM GQL] Fetch fehlgeschlagen');
-    }
-
-    // ── Throttle-Erkennung: mydealz liefert bei Drosselung 200 + HTML ──────────
-    const contentType = lastRes.headers.get('content-type') ?? '';
-    const text = await lastRes.text();
-    if (!contentType.includes('json') && !text.trimStart().startsWith('{')) {
-      throw new Error('[MDM GQL] Rate-Limit vermutet: Server lieferte HTML statt JSON (HTTP 200)');
-    }
-    let json;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      throw new Error('[MDM GQL] Antwort war kein gültiges JSON (Drosselung oder Deploy?)');
-    }
-    return json;
+    throw lastErr || new Error('[MDM GQL] Fetch fehlgeschlagen');
   }
 
   /**
@@ -125,8 +193,8 @@ const GraphQLClient = (() => {
    * @param {Object} variables   – variables object
    * @returns {Promise<Object>}  – parsed { data, errors }
    */
-  async function query(queryStr, variables = {}) {
-    const json = await _fetchWithRetry({ query: queryStr, variables });
+  async function query(queryStr, variables = {}, opts = {}) {
+    const json = await _fetchWithRetry({ query: queryStr, variables }, opts);
     if (json.errors?.length) {
       // GQL-Fehler sind oft "Hinweise" (ein ungültiges Alias leert nur dessen Antwort)
       if (typeof Logger !== 'undefined') {
@@ -180,7 +248,7 @@ const GraphQLClient = (() => {
    * @returns {Promise<Object[]>} – normalisierte Thread-Objekte; fehlende IDs
    *                                kommen NICHT im Ergebnis vor.
    */
-  async function fetchThreadBatch(ids, { chunkSize = BATCH_CHUNK_SIZE, onProgress } = {}) {
+  async function fetchThreadBatch(ids, { chunkSize = BATCH_CHUNK_SIZE, onProgress, onWait, persistent = false } = {}) {
     if (!ids?.length) return [];
     const out = [];
     const totalChunks = Math.ceil(ids.length / chunkSize);
@@ -195,7 +263,7 @@ const GraphQLClient = (() => {
         .map(id => `t${id}: thread(threadId: { eq: ${id} }) { ${THREAD_FIELDS} }`)
         .join('\n');
 
-      const json = await query(`query { ${aliases} }`);
+      const json = await query(`query { ${aliases} }`, {}, { onWait, persistent });
 
       for (const id of chunk) {
         const d = json.data?.[`t${id}`];
@@ -245,7 +313,7 @@ const GraphQLClient = (() => {
    * @param {number} page    – 1-based
    * @param {number} limit
    */
-  async function fetchComments(threadId, page = 1, limit = 100) {
+  async function fetchComments(threadId, page = 1, limit = 100, opts = {}) {
     const variables = {
       filter: {
         threadId: { eq: String(threadId) },
@@ -254,7 +322,7 @@ const GraphQLClient = (() => {
       limit,
       page,
     };
-    const result = await query(Q_COMMENTS, variables);
+    const result = await query(Q_COMMENTS, variables, opts);
     return result?.data?.comments ?? null;
   }
 
@@ -263,13 +331,13 @@ const GraphQLClient = (() => {
    * @param {string|number} threadId
    * @param {Function}      onProgress – optional (page, lastPage) callback
    */
-  async function fetchAllComments(threadId, onProgress) {
+  async function fetchAllComments(threadId, onProgress, opts = {}) {
     const all = [];
     let page  = 1;
     let last  = 1;
 
     do {
-      const batch = await fetchComments(threadId, page);
+      const batch = await fetchComments(threadId, page, 100, opts);
       if (!batch) break;
       all.push(...(batch.items ?? []));
       last = batch.pagination?.last ?? page;
@@ -291,7 +359,7 @@ const GraphQLClient = (() => {
    * @param {Object} [opts]
    * @returns {Promise<Object>} – Map parentId → replies[]
    */
-  async function fetchRepliesBatch(threadId, parentIds, { chunkSize = BATCH_CHUNK_SIZE, onProgress } = {}) {
+  async function fetchRepliesBatch(threadId, parentIds, { chunkSize = BATCH_CHUNK_SIZE, onProgress, onWait, persistent = false } = {}) {
     if (!parentIds?.length) return {};
     const result = {};
     const chunks = [];
@@ -304,7 +372,7 @@ const GraphQLClient = (() => {
          }`
       ).join('\n');
 
-      const json = await query(`query { ${aliases} }`);
+      const json = await query(`query { ${aliases} }`, {}, { onWait, persistent });
       const data = json.data || {};
       for (const pid of chunks[c]) {
         result[pid] = (data[`r${pid}`]?.items || []);
@@ -378,6 +446,11 @@ const GraphQLClient = (() => {
     fetchCommentUrl,
     normaliseComment,
     getCsrfToken: _getCsrfToken,
+    isWaiting,
+    skipWait,
+    _test: {
+      setTiming(patch = {}) { Object.assign(TIMING, patch); },
+    },
   };
 })();
 

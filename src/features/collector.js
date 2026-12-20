@@ -244,7 +244,7 @@ const Collector = (() => {
    * @param {Function} opts.onProgress – (loaded, total, label) callback
    * @returns {Promise<{deals: Object[], context: Object, total: number}>}
    */
-  async function collect({ limit = DEFAULT_LIMIT, onProgress } = {}) {
+  async function collect({ limit = DEFAULT_LIMIT, onProgress, onWait } = {}) {
     const context = _getContext();
     let deals = [];
 
@@ -254,6 +254,8 @@ const Collector = (() => {
         const ids = await _collectAllIds(limit, onProgress);
         if (ids.length) {
           const threads = await GraphQLClient.fetchThreadBatch(ids, {
+            persistent: true,
+            onWait,
             onProgress: (done, total, label) => onProgress?.(done, total, label ?? '📋 Sammle Deals…'),
           });
           // fetchThreadBatch liefert bereits kanonische Objekte (DealNormalizer)
@@ -370,6 +372,9 @@ const Collector = (() => {
         box-shadow: 0 4px 20px rgba(0,0,0,.4);
         max-width: 280px;
       `;
+      el.addEventListener('click', () => {
+        if (typeof GraphQLClient !== 'undefined' && GraphQLClient.isWaiting()) GraphQLClient.skipWait();
+      });
       document.body.appendChild(el);
     }
     el.textContent = text;
@@ -394,6 +399,15 @@ const Collector = (() => {
     try {
       const { deals, context, total } = await collect({
         limit,
+        onWait: (info) => {
+          if (info.skipped) {
+            overlay.textContent = '⏭ Retry sofort…';
+          } else {
+            overlay.textContent = `⚠️ Rate-Limit — Retry in ${info.remainingSec}s (Klick = sofort)`;
+            overlay.title = 'Klick = Retry sofort';
+            overlay.style.cursor = 'pointer';
+          }
+        },
         onProgress: (loaded, max, label) => {
           overlay.textContent = label ?? `📋 ${loaded} von ${max} Deals geladen…`;
         },
@@ -425,6 +439,8 @@ const Collector = (() => {
       overlay.textContent = `❌ Fehler: ${e.message}`;
       setTimeout(_hideOverlay, 4000);
     } finally {
+      overlay.title = '';
+      overlay.style.cursor = '';
       if (btn) btn.disabled = false;
     }
   }

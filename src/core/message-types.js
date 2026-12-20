@@ -71,6 +71,11 @@ const MessageTypes = (() => {
       senders: ['sidepanel/sidepanel.js'],
       handlers: ['background.js', 'src/features/exporter.js'],
     },
+    // SidePanel (Klick auf Rate-Limit-Countdown) → background → Content-Tab: Retry sofort
+    MDM_EXPORT_SKIP_WAIT: {
+      senders: ['sidepanel/sidepanel.js'],
+      handlers: ['background.js', 'src/features/exporter.js'],
+    },
   };
 
   return { TYPES };

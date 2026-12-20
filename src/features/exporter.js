@@ -172,10 +172,10 @@ const Exporter = (() => {
 
   // ── Fetch helpers ──────────────────────────────────────────────────────────
 
-  async function _fetchRootPage(threadId, page) {
+  async function _fetchRootPage(threadId, page, gqlOpts = {}) {
     // GraphQLClient.fetchComments: verifizierte Query inkl. repliesPreview,
     // Pagination { last count current } — siehe graphql-client.js
-    return await GraphQLClient.fetchComments(threadId, page, 100);
+    return await GraphQLClient.fetchComments(threadId, page, 100, gqlOpts);
   }
 
   // ── Download helper ────────────────────────────────────────────────────────
@@ -433,6 +433,11 @@ const Exporter = (() => {
 
   async function _run(btn, forceRefresh = false) {
     if (_running) {
+      // Während eines Rate-Limit-Countdowns = Force-Retry; sonst Doppelklick-Guard.
+      if (GraphQLClient.isWaiting()) {
+        GraphQLClient.skipWait();
+        return;
+      }
       if (btn) alert('[MDM Exporter] Export läuft bereits…');
       return;
     }
@@ -441,8 +446,8 @@ const Exporter = (() => {
     if (!threadId) { alert('[MDM Exporter] Thread-ID konnte nicht ermittelt werden.'); return; }
 
     _running = true;
-    if (btn) btn.disabled = true;
     const origText = btn?.textContent ?? '🧠 AI Export';
+    if (btn?.style) { btn.style.opacity = '.75'; btn.style.cursor = 'progress'; }
 
     try {
       // 1. Cache check
@@ -466,7 +471,17 @@ const Exporter = (() => {
 
       // 3. First comment page (to get total pages)
       _setStatus(btn, '⏳ Kommentare…');
-      const firstPage = await _fetchRootPage(threadId, 1);
+      const waitOptions = {
+        persistent: true,
+        onWait: info => {
+          if (info.skipped) {
+            _setStatus(btn, '⏭ Retry sofort…');
+          } else {
+            _setStatus(btn, `⚠️ Rate-Limit — Retry in ${info.remainingSec}s (Klick = sofort)`);
+          }
+        },
+      };
+      const firstPage = await _fetchRootPage(threadId, 1, waitOptions);
       if (!firstPage) throw new Error('Kommentar-API nicht erreichbar (Rate Limit?)');
 
       const totalPages = firstPage.pagination?.last ?? 1;
@@ -508,6 +523,7 @@ const Exporter = (() => {
         if (needFetch.length > 0) {
           try {
             const map = await GraphQLClient.fetchRepliesBatch(threadId, needFetch, {
+              ...waitOptions,
               onProgress: (done, total) => {
                 _setStatus(btn, `⏳ Replies ${done}/${total} (Batch)…`);
               },
@@ -549,7 +565,7 @@ const Exporter = (() => {
 
       for (let p = 2; p <= totalPages; p++) {
         await new Promise(r => setTimeout(r, 150)); // polite delay
-        const page = await _fetchRootPage(threadId, p);
+        const page = await _fetchRootPage(threadId, p, waitOptions);
         if (page) allComments.push(...await processItems(page.items));
       }
 
@@ -589,8 +605,10 @@ const Exporter = (() => {
       alert('[MDM Exporter] Fehler: ' + e.message);
     } finally {
       _running = false;
-      if (btn) btn.disabled  = false;
-      if (btn) btn.textContent = origText;
+      if (btn) {
+        btn.textContent = origText;
+        if (btn.style) { btn.style.opacity = ''; btn.style.cursor = ''; }
+      }
     }
   }
 
@@ -698,6 +716,10 @@ const Exporter = (() => {
         if (msg?.type === 'MDM_EXPORT_REDO') {
           _run(null, true);
           sendResponse({ ok: true });
+          return false;
+        }
+        if (msg?.type === 'MDM_EXPORT_SKIP_WAIT') {
+          sendResponse({ ok: GraphQLClient.skipWait() });
           return false;
         }
         return false;
